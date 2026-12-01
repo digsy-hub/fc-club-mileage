@@ -95,22 +95,44 @@
     };
 
     const TitleBadge = ({ badge, size = 'sm' }) => {
-      if (!badge) return null;
-      const bg = getBadgeBgColor(badge.color);
-      const sizeClass = size === 'md'
-        ? 'px-3 py-1 rounded-xl text-xs font-black shadow-md'
-        : 'px-2 py-0.5 rounded-lg text-[10px] font-black shadow-sm';
+  if (!badge) return null;
 
-      return (
-        <span
-          style={{ backgroundColor: bg, color: '#090d16' }}
-          className={`${sizeClass} inline-flex items-center gap-1 border border-white/15`}
-        >
-          <span>{badge.icon || '👑'}</span>
-          <span>{badge.name}</span>
-        </span>
-      );
-    };
+  const sizeClass = size === 'md'
+    ? 'px-3 py-1 rounded-xl text-xs font-black shadow-md'
+    : 'px-2 py-0.5 rounded-lg text-[10px] font-black shadow-sm';
+
+  const colorStr = badge.color || '';
+  const isHex = colorStr.startsWith('#');
+  const matchedOption = COLOR_OPTIONS.find(c => c.id === colorStr || c.value === colorStr);
+
+  // 1. 새로 만든 HEX 색상(#facc15 등)이거나 COLOR_OPTIONS ID인 경우
+  if (isHex || matchedOption) {
+    const bg = isHex ? colorStr : matchedOption.value;
+    return (
+      <span
+        style={{ backgroundColor: bg, color: '#090d16' }}
+        className={`${sizeClass} inline-flex items-center gap-1 border border-white/15`}
+      >
+        <span>{badge.icon || '👑'}</span>
+        <span>{badge.name}</span>
+      </span>
+    );
+  }
+
+  // 2. 기존 DB에 저장된 Tailwind 그라데이션 클래스(from-... to-...)인 경우 원래대로 렌더링
+  const gradientClass = colorStr.includes('from-')
+    ? colorStr
+    : 'from-amber-500 to-amber-600 text-slate-950';
+
+  return (
+    <span
+      className={`${sizeClass} bg-gradient-to-r ${gradientClass} inline-flex items-center gap-1 border border-white/15`}
+    >
+      <span>{badge.icon || '👑'}</span>
+      <span>{badge.name}</span>
+    </span>
+  );
+};
 
     // 기본 상품에 '명예의 전당 등록권' 포함
     const DEFAULT_PRODUCTS = [
@@ -137,16 +159,16 @@
       const [loadingData, setLoadingData] = useState(true);
 
       const mapProfile = p => {
-        let titleObj = null;
-        if (p.title_badge) {
-          try {
-            titleObj = typeof p.title_badge === 'string' && p.title_badge.startsWith('{') 
-              ? JSON.parse(p.title_badge) 
-              : { name: p.title_badge, icon: '👑', color: '#f59e0b' };
-          } catch(e) {
-            titleObj = { name: p.title_badge, icon: '👑', color: '#f59e0b' };
-          }
-        }
+  let titleObj = null;
+  if (p.title_badge) {
+    try {
+      titleObj = typeof p.title_badge === 'string' && p.title_badge.startsWith('{') 
+        ? JSON.parse(p.title_badge) 
+        : { name: p.title_badge, icon: '👑', color: 'from-amber-500 to-amber-600 text-slate-950' };
+    } catch(e) {
+      titleObj = { name: p.title_badge, icon: '👑', color: 'from-amber-500 to-amber-600 text-slate-950' };
+    }
+  }
 
         let titleList = [];
         if (p.titles) {
