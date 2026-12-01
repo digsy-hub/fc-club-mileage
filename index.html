@@ -87,16 +87,41 @@
       { id: 'white', label: '화이트', value: '#ffffff' }
     ];
 
+    const getBadgeBgColor = (colorValue) => {
+      if (!colorValue) return '#f59e0b';
+      if (colorValue.startsWith('#')) return colorValue;
+      const matched = COLOR_OPTIONS.find(c => c.id === colorValue || c.value === colorValue);
+      return matched ? matched.value : '#f59e0b';
+    };
+
+    const TitleBadge = ({ badge, size = 'sm' }) => {
+      if (!badge) return null;
+      const bg = getBadgeBgColor(badge.color);
+      const sizeClass = size === 'md'
+        ? 'px-3 py-1 rounded-xl text-xs font-black shadow-md'
+        : 'px-2 py-0.5 rounded-lg text-[10px] font-black shadow-sm';
+
+      return (
+        <span
+          style={{ backgroundColor: bg, color: '#090d16' }}
+          className={`${sizeClass} inline-flex items-center gap-1 border border-white/15`}
+        >
+          <span>{badge.icon || '👑'}</span>
+          <span>{badge.name}</span>
+        </span>
+      );
+    };
+
     // 기본 상품에 '명예의 전당 등록권' 포함
     const DEFAULT_PRODUCTS = [
       {
         id: 99,
         title: '🏆 명예의 전당 등록권',
-        category: '기타',
+        category: '대외활동',
         price: 5000,
         stock: 99,
         icon: '🏆',
-        description: '2티어 이상 사용 가능 / 12월 4주차 구매 및 사용 가능. 12월 4주차 최종 티어를 기반으로 2026 명예의 전당에 등재됩니다.',
+        description: '2티어 이상 사용 가능 / 12월 4주차 구매 및 사용 가능. 12월 4주차 최종 티어를 기반으로 2026 명예의 전당에 전설로 수기 등재됩니다.',
         tag: '12월 4주차'
       }
     ];
@@ -117,9 +142,9 @@
           try {
             titleObj = typeof p.title_badge === 'string' && p.title_badge.startsWith('{') 
               ? JSON.parse(p.title_badge) 
-              : { name: p.title_badge, icon: '👑', color: 'from-amber-500 to-amber-600 text-slate-950' };
+              : { name: p.title_badge, icon: '👑', color: '#f59e0b' };
           } catch(e) {
-            titleObj = { name: p.title_badge, icon: '👑', color: 'from-amber-500 to-amber-600 text-slate-950' };
+            titleObj = { name: p.title_badge, icon: '👑', color: '#f59e0b' };
           }
         }
 
@@ -193,7 +218,6 @@
         if (err) showToast('데이터 불러오기 실패: ' + err.message, 'error');
         
         let fetchedProducts = (pr.data||[]).map(mapProduct);
-        // 만약 명예의 전당 등록권이 DB에 없으면 UI 목록에 결합하여 표시
         if (!fetchedProducts.some(p => p.title.includes('명예의 전당'))) {
           fetchedProducts = [...DEFAULT_PRODUCTS, ...fetchedProducts];
         }
@@ -236,7 +260,7 @@
       const [selectedItemForUse, setSelectedItemForUse] = useState(null);
       const [targetUserForUse, setTargetUserForUse] = useState('');
       
-      // ✨ 명예의 전당 등록권 입력 폼 전용 상태
+      // 명예의 전당 등록권 입력 폼 전용 상태
       const [hofPlayersInput, setHofPlayersInput] = useState('');
       const [hofAchievementsInput, setHofAchievementsInput] = useState('');
 
@@ -272,7 +296,7 @@
       const [authMode, setAuthMode] = useState('login');
       const [toastMessage, setToastMessage] = useState(null);
 
-      const [profileForm, setProfileForm] = useState({ avatarUrl: '', bgUrl: '', statusMsg: '', winnerQuote: '' });
+      const [profileForm, setProfileForm] = useState({ avatarUrl: '', bgUrl: '', statusMsg: '', winnerQuote: '', newPassword: '' });
       const [adminTitleForm, setAdminTitleForm] = useState({ 
         targetUserId: '', 
         titleName: '', 
@@ -363,10 +387,21 @@
           return;
         }
 
+        if (profileForm.newPassword && profileForm.newPassword.trim()) {
+          const { error: pwError } = await supabase.auth.updateUser({
+            password: profileForm.newPassword.trim()
+          });
+          if (pwError) {
+            showToast('비밀번호 변경 실패: ' + pwError.message, 'error');
+            return;
+          }
+        }
+
         await loadCurrentProfile(currentUser.id);
         await refreshData();
         setShowProfileModal(false);
-        showToast('프로필이 업데이트되었습니다!', 'success');
+        setProfileForm(prev => ({ ...prev, newPassword: '' }));
+        showToast(profileForm.newPassword?.trim() ? '프로필 및 비밀번호가 업데이트되었습니다!' : '프로필이 업데이트되었습니다!', 'success');
       };
 
       const handleAdminGrantTitle = async (e) => {
@@ -483,7 +518,6 @@
       const handlePurchase = async () => {
         if (!selectedItemForPurchase || !currentUser) return;
 
-        // ✨ 명예의 전당 구매 기간 안내 검증
         if (selectedItemForPurchase.title.includes('명예의 전당')) {
           const confirmMsg = "⚠️ [명예의 전당 등록권 안내]\n• 2티어 이상부터 사용 가능합니다.\n• 12월 4주차부터 구매 및 사용이 가능하며, 12월 4주차 최종 티어를 기반으로 제작됩니다.\n\n구매를 진행하시겠습니까?";
           if (!confirm(confirmMsg)) return;
@@ -508,7 +542,6 @@
             showToast('주요 선수와 주요 업적을 모두 기록해 주세요.', 'error');
             return;
           }
-          // 관리자가 읽을 수 있도록 타겟 텍스트 포맷에 수기 정보 기록
           useTargetString = `[주요선수: ${hofPlayersInput.trim()}] | [업적: ${hofAchievementsInput.trim()}]`;
         }
 
@@ -630,7 +663,6 @@
               <div>
                 {currentUser ? (
                   <div className="flex items-center gap-3">
-                    {/* 2026 명예의 전당 버튼 */}
                     <button 
                       onClick={() => setShowHallOfFameModal(true)}
                       className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-600 text-slate-950 font-black text-xs hover:brightness-110 shadow-lg shadow-amber-500/20 flex items-center gap-1.5 transition-all"
@@ -638,7 +670,6 @@
                       <span>🏆</span> 2026 명예의 전당
                     </button>
 
-                    {/* 출석체크 버튼 */}
                     <button 
                       onClick={handleDailyCheckIn}
                       className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs hover:brightness-110 shadow-lg shadow-amber-500/20 flex items-center gap-1.5 transition-all"
@@ -646,14 +677,14 @@
                       <span>📅</span> 출석체크 (+100pt)
                     </button>
 
-                    {/* 프로필 카드 */}
                     <div 
                       onClick={() => {
                         setProfileForm({
                           avatarUrl: currentUser.avatarUrl,
                           bgUrl: currentUser.bgUrl,
                           statusMsg: currentUser.statusMsg,
-                          winnerQuote: currentUser.winnerQuote
+                          winnerQuote: currentUser.winnerQuote,
+                          newPassword: ''
                         });
                         setShowProfileModal(true);
                       }}
@@ -665,11 +696,7 @@
                       )}
                       <div>
                         <div className="flex items-center gap-1">
-                          {currentUser.titleBadge && (
-                            <span className={`px-1.5 py-0.2 rounded bg-gradient-to-r ${currentUser.titleBadge.color} text-[9px] font-black shadow-sm`}>
-                              {currentUser.titleBadge.icon} {currentUser.titleBadge.name}
-                            </span>
-                          )}
+                          <TitleBadge badge={currentUser.titleBadge} size="sm" />
                           <span className="text-[10px] text-slate-300 font-bold block group-hover:text-cyan-400 transition-colors">
                             {currentUser.name} (@{currentUser.username}) ⚙️
                           </span>
@@ -746,7 +773,7 @@
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-slate-900 p-4 rounded-3xl border border-slate-800">
                   <div className="flex gap-2">
-                    {['전체', '게임 아이템', '기타'].map(cat => (
+                    {['전체', '게임 아이템', '대외활동'].map(cat => (
                       <button key={cat} onClick={() => setSelectedCategory(cat)} className={`px-3 py-1.5 rounded-xl text-xs font-bold ${selectedCategory === cat ? 'bg-cyan-500 text-slate-950' : 'bg-slate-950 text-slate-400'}`}>{cat}</button>
                     ))}
                   </div>
@@ -885,11 +912,9 @@
                             {u.name.substring(0, 1)}
                           </div>
                         )}
-                        {u.titleBadge && (
-                          <span className={`px-2.5 py-1 rounded-xl bg-gradient-to-r ${u.titleBadge.color} text-[11px] font-extrabold shadow-md mb-1 border border-white/10`}>
-                            {u.titleBadge.icon} {u.titleBadge.name}
-                          </span>
-                        )}
+                        <div className="mb-1">
+                          <TitleBadge badge={u.titleBadge} size="md" />
+                        </div>
                       </div>
 
                       <div className="p-6 pt-3 space-y-3">
@@ -980,11 +1005,7 @@
                               </div>
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <strong className={`text-base font-black truncate ${isChallengerWinner ? 'text-amber-300' : 'text-slate-100'}`}>{b.challenger}</strong>
-                                {challengerUser?.titleBadge && (
-                                  <span className={`px-2 py-0.5 rounded-lg bg-gradient-to-r ${challengerUser.titleBadge.color} text-[10px] font-black shadow-sm`}>
-                                    {challengerUser.titleBadge.icon} {challengerUser.titleBadge.name}
-                                  </span>
-                                )}
+                                <TitleBadge badge={challengerUser?.titleBadge} size="sm" />
                               </div>
                               <span className="text-[11px] text-slate-400 font-mono block mt-1">총 배팅: {challengerBetsTotal.toLocaleString()} pt</span>
                             </div>
@@ -1007,11 +1028,7 @@
                                 <span className="text-[10px] text-cyan-400 font-bold">방어자</span>
                               </div>
                               <div className="flex items-center gap-1.5 flex-wrap justify-start md:justify-end">
-                                {defenderUser?.titleBadge && (
-                                  <span className={`px-2 py-0.5 rounded-lg bg-gradient-to-r ${defenderUser.titleBadge.color} text-[10px] font-black shadow-sm`}>
-                                    {defenderUser.titleBadge.icon} {defenderUser.titleBadge.name}
-                                  </span>
-                                )}
+                                <TitleBadge badge={defenderUser?.titleBadge} size="sm" />
                                 <strong className={`text-base font-black truncate ${isDefenderWinner ? 'text-amber-300' : 'text-slate-100'}`}>{b.defender}</strong>
                               </div>
                               <span className="text-[11px] text-slate-400 font-mono block mt-1">총 배팅: {defenderBetsTotal.toLocaleString()} pt</span>
@@ -1167,7 +1184,6 @@
                           </div>
                         </div>
 
-                        {/* 수기 입력을 사용자가 한 경우 세부 정보 표시 */}
                         {t.usedTarget && (
                           <div className="p-2.5 bg-slate-900/90 rounded-xl border border-slate-800 text-slate-300 font-mono text-[11px]">
                             {t.usedTarget}
@@ -1205,9 +1221,7 @@
                     {currentUser.titleBadge && (
                       <div className="flex items-center gap-2 text-xs">
                         <span className="text-slate-400">현재 장착 중:</span>
-                        <span className={`px-2.5 py-1 rounded-xl bg-gradient-to-r ${currentUser.titleBadge.color} font-black text-xs shadow-md`}>
-                          {currentUser.titleBadge.icon} {currentUser.titleBadge.name}
-                        </span>
+                        <TitleBadge badge={currentUser.titleBadge} size="sm" />
                         <button 
                           onClick={() => handleEquipTitle(null)}
                           className="px-2 py-1 rounded-lg bg-rose-950 text-rose-300 hover:bg-rose-900 text-[11px] border border-rose-800 font-bold"
@@ -1253,9 +1267,7 @@
                               }`}>
                                 <div className="space-y-2">
                                   <div className="flex items-center justify-between">
-                                    <span className={`px-3 py-1 rounded-xl bg-gradient-to-r ${t.color || 'from-amber-500 to-amber-600 text-slate-950'} text-xs font-black shadow-md`}>
-                                      {t.icon || '👑'} {t.name}
-                                    </span>
+                                    <TitleBadge badge={t} size="md" />
                                     {isEquipped && (
                                       <span className="text-[10px] text-amber-400 font-bold">✓ 착용 중</span>
                                     )}
@@ -1329,7 +1341,6 @@
 
             {activeTab === 'admin' && currentUser?.role === 'admin' && (
               <div className="space-y-6">
-                {/* ✨ 명예의 전당 등록권 제출 내역 확인 섹션 (관리자용) */}
                 <div className="bg-slate-900 border-2 border-amber-500/50 p-6 rounded-3xl space-y-4 shadow-xl">
                   <h3 className="font-black text-amber-400 text-sm flex items-center gap-2">
                     <span>🏆</span> 명예의 전당 신청자 작성 내역 (수기 제작용)
@@ -1420,9 +1431,14 @@
 
                       <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between">
                         <span className="text-slate-400 text-[11px]">미리보기:</span>
-                        <span className={`px-3 py-1 rounded-xl bg-gradient-to-r ${adminTitleForm.color} text-xs font-black shadow-md`}>
-                          {adminTitleForm.icon || '👑'} {adminTitleForm.titleName || '샘플 칭호'}
-                        </span>
+                        <TitleBadge
+                          badge={{
+                            icon: adminTitleForm.icon || '👑',
+                            name: adminTitleForm.titleName || '샘플 칭호',
+                            color: adminTitleForm.color
+                          }}
+                          size="md"
+                        />
                       </div>
 
                       <button type="submit" className="w-full py-2.5 bg-amber-500 text-slate-950 font-black rounded-xl hover:brightness-110">
@@ -1494,9 +1510,7 @@
                             </td>
                             <td className="py-2.5 px-3">
                               {u.titleBadge ? (
-                                <span className={`px-2 py-0.5 rounded bg-gradient-to-r ${u.titleBadge.color} text-[10px] font-bold shadow-sm`}>
-                                  {u.titleBadge.icon} {u.titleBadge.name}
-                                </span>
+                                <TitleBadge badge={u.titleBadge} size="sm" />
                               ) : (
                                 <span className="text-slate-600 text-[10px]">미장착</span>
                               )}
@@ -1547,7 +1561,7 @@
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10">
                   <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3 flex flex-col items-center justify-between">
                     <span className="px-3 py-1 rounded-full bg-slate-800 text-slate-300 font-bold text-xs border border-slate-700">
-                      🥈 1티어
+                      🥈 1티어 전설
                     </span>
                     <div className="w-16 h-16 rounded-full bg-slate-950 border border-slate-800 flex items-center justify-center text-2xl text-slate-600">
                       ?
@@ -1560,7 +1574,7 @@
 
                   <div className="bg-gradient-to-b from-amber-950/40 via-slate-900/90 to-slate-900 border-2 border-amber-500/60 rounded-2xl p-6 space-y-3 flex flex-col items-center justify-between shadow-xl shadow-amber-500/10 scale-105">
                     <span className="px-3.5 py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs shadow-md">
-                      👑 0티어
+                      👑 0티어 최강자
                     </span>
                     <div className="w-20 h-20 rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-3xl text-amber-300 animate-pulse">
                       🏆
@@ -1573,7 +1587,7 @@
 
                   <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3 flex flex-col items-center justify-between">
                     <span className="px-3 py-1 rounded-full bg-slate-800 text-amber-700/80 font-bold text-xs border border-amber-900/50">
-                      🥉 2티어
+                      🥉 2티어 전설
                     </span>
                     <div className="w-16 h-16 rounded-full bg-slate-950 border border-slate-800 flex items-center justify-center text-2xl text-slate-600">
                       ?
@@ -1603,7 +1617,6 @@
               <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl max-w-sm w-full space-y-4 text-xs">
                 <h3 className="font-bold text-amber-400 text-sm">{selectedItemForUse.itemTitle} 사용</h3>
                 
-                {/* ✨ 명예의 전당 등록권 사용 시 수기 작성 폼 */}
                 {selectedItemForUse.itemTitle.includes('명예의 전당') ? (
                   <div className="space-y-3 text-left">
                     <div className="p-3 bg-slate-950 rounded-xl border border-amber-500/30 text-[11px] text-amber-300">
@@ -1758,6 +1771,17 @@
                       maxLength="50"
                       value={profileForm.winnerQuote}
                       onChange={e => setProfileForm({...profileForm, winnerQuote: e.target.value})}
+                      className="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 mb-1">🔒 새 비밀번호 (변경할 경우에만 입력)</label>
+                    <input 
+                      type="password" 
+                      placeholder="변경할 비밀번호 (6자 이상)" 
+                      value={profileForm.newPassword || ''}
+                      onChange={e => setProfileForm({...profileForm, newPassword: e.target.value})}
                       className="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-slate-100"
                     />
                   </div>
