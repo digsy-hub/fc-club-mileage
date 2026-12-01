@@ -76,16 +76,16 @@
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_NclsaKLTsNstArrEkVRIiA_knj5G4Mi';
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
-    const COLOR_OPTIONS = [
-      { id: 'yellow', label: '옐로우', value: '#facc15' },
-      { id: 'cyan', label: '시안', value: '#38bdf8' },
-      { id: 'red', label: '레드', value: '#f87171' },
-      { id: 'green', label: '그린', value: '#4ade80' },
-      { id: 'orange', label: '오렌지', value: '#fb923c' },
-      { id: 'purple', label: '퍼플', value: '#c084fc' },
-      { id: 'pink', label: '핑크', value: '#f472b6' },
-      { id: 'white', label: '화이트', value: '#ffffff' }
-    ];
+const COLOR_OPTIONS = [
+  { id: 'amber', label: '골드/앰버 (0티어 스타일)', value: '#d97706' },
+  { id: 'violet', label: '바이올렛/퍼플 (디펜더 스타일)', value: '#7c3aed' },
+  { id: 'slate', label: '다크 슬레이트 (다크호스 스타일)', value: '#334155' },
+  { id: 'purple', label: '딥 퍼플 (담당일진 스타일)', value: '#9333ea' },
+  { id: 'rose', label: '크림슨/레드', value: '#e11d48' },
+  { id: 'blue', label: '로열 블루', value: '#2563eb' },
+  { id: 'emerald', label: '에메랄드 그린', value: '#059669' },
+  { id: 'orange', label: '딥 오렌지', value: '#ea580c' }
+];
 
     const getBadgeBgColor = (colorValue) => {
       if (!colorValue) return '#f59e0b';
@@ -105,12 +105,11 @@
   const isHex = colorStr.startsWith('#');
   const matchedOption = COLOR_OPTIONS.find(c => c.id === colorStr || c.value === colorStr);
 
-  // 1. 새로 만든 HEX 색상(#facc15 등)이거나 COLOR_OPTIONS ID인 경우
   if (isHex || matchedOption) {
     const bg = isHex ? colorStr : matchedOption.value;
     return (
       <span
-        style={{ backgroundColor: bg, color: '#090d16' }}
+        style={{ backgroundColor: bg, color: '#ffffff' }}
         className={`${sizeClass} inline-flex items-center gap-1 border border-white/15`}
       >
         <span>{badge.icon || '👑'}</span>
@@ -118,6 +117,20 @@
       </span>
     );
   }
+
+  const gradientClass = colorStr.includes('from-')
+    ? colorStr
+    : 'from-amber-500 to-amber-600 text-slate-950';
+
+  return (
+    <span
+      className={`${sizeClass} bg-gradient-to-r ${gradientClass} inline-flex items-center gap-1 border border-white/15`}
+    >
+      <span>{badge.icon || '👑'}</span>
+      <span>{badge.name}</span>
+    </span>
+  );
+};
 
   // 2. 기존 DB에 저장된 Tailwind 그라데이션 클래스(from-... to-...)인 경우 원래대로 렌더링
   const gradientClass = colorStr.includes('from-')
