@@ -472,6 +472,8 @@ const handleSaveHofEntry = async (entry) => {
       avatar_url: entry.avatar_url,
       key_player_url: entry.key_player_url,
       key_player_name: entry.key_player_name,
+      team_color_url: entry.team_color_url,
+      team_color_name: entry.team_color_name,
       border_color: entry.border_color,
       bg_color: entry.bg_color,
       text_color: entry.text_color,
@@ -1716,7 +1718,7 @@ const handleSaveHofEntry = async (entry) => {
                         </div>
 
                         <div className="space-y-3 pt-3 border-t border-white/10 text-left">
-                          {/* 1. 주요 선수 사진 라벨 (크기 확대: w-16 h-16) */}
+                          {/* 1. 주요 선수 */}
                           <div className="flex items-center justify-start gap-3">
                             {entry.key_player_url ? (
                               <img
@@ -1737,15 +1739,32 @@ const handleSaveHofEntry = async (entry) => {
                             </div>
                           </div>
 
+                          {/* 1-2. 대표 팀컬러 */}
+                          <div className="flex items-center justify-start gap-3">
+                            {entry.team_color_url ? (
+                              <img
+                                src={entry.team_color_url}
+                                alt={entry.team_color_name || '대표 팀컬러'}
+                                className="w-16 h-16 rounded-2xl object-cover border-2 border-white/25 shadow-lg bg-slate-950 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-16 h-16 rounded-2xl border border-dashed border-slate-600 bg-slate-950/70 flex items-center justify-center text-[11px] text-slate-500 shrink-0">
+                                팀컬러
+                              </div>
+                            )}
+                            <div className="leading-tight space-y-0.5">
+                              <span className="text-[10px] text-cyan-300/90 font-bold block uppercase tracking-wide">대표 팀컬러</span>
+                              <span className="text-xs font-extrabold text-slate-100">
+                                {entry.team_color_name || '미등록'}
+                              </span>
+                            </div>
+                          </div>
+
                           {/* 2. 업적 / 설명 문구 */}
                           <p className="text-[11px] text-slate-400 leading-snug text-center whitespace-pre-line">
                             {entry.subtitle}
                           </p>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
 
                 {currentUser?.role === 'admin' && isEditingHof && (
                   <div className="bg-slate-900/95 border border-slate-700 rounded-2xl p-5 text-left space-y-4 relative z-10 text-xs">
@@ -1825,7 +1844,7 @@ const handleSaveHofEntry = async (entry) => {
                             />
                           </div>
 
-                          <div>
+<div>
                             <label className="block text-slate-400 mb-1">왼쪽 아래 주요 선수 사진 첨부</label>
                             <input
                               type="file"
@@ -1836,6 +1855,28 @@ const handleSaveHofEntry = async (entry) => {
                             <p className="text-[10px] text-slate-500 mt-1">
                               * 클럽원 프로필 사진은 선택한 회원의 현재 프로필 사진을 자동으로 불러옵니다.
                             </p>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-slate-400 mb-1">대표 팀컬러 이름</label>
+                              <input
+                                type="text"
+                                placeholder="예: AC밀란, 스웨덴 국대"
+                                value={target.team_color_name || ''}
+                                onChange={e => updateField('team_color_name', e.target.value)}
+                                className="w-full bg-slate-950 border border-slate-800 p-2 rounded-xl text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-slate-400 mb-1">대표 팀컬러 사진 첨부</label>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={e => handleHofImageUpload(e, target.id, 'team_color_url')}
+                                className="w-full bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-slate-300 text-[11px] file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-cyan-500 file:text-slate-950 file:font-bold"
+                              />
+                            </div>
                           </div>
 
 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
