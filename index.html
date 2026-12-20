@@ -232,30 +232,38 @@
         note: b.note 
       });
 
-      const refreshData = async () => {
+        const refreshData = async () => {
         setLoadingData(true);
-        const [pr, ur, tr, br, ber, bir] = await Promise.all([
+        const [pr, ur, tr, br, ber, bir, hofr] = await Promise.all([
           supabase.from('products').select('*').eq('active', true).order('id', { ascending: true }),
           supabase.from('profiles').select('*').order('created_at'),
           supabase.from('transactions').select('*').order('created_at', { ascending: false }).limit(500),
-          supabase.from('battles').select('*').order('battle_date', {ascending:false}),
+          supabase.from('battles').select('*').order('battle_date', { ascending: false }),
           supabase.from('bets').select('*'),
-          supabase.from('billboards').select('*').order('created_at', { ascending: false }).limit(5)
+          supabase.from('billboards').select('*').order('created_at', { ascending: false }).limit(5),
+          supabase.from('hall_of_fame').select('*')
         ]);
-        const err = pr.error || ur.error || tr.error || br.error || ber.error || bir.error;
+        const err = pr.error || ur.error || tr.error || br.error || ber.error || bir.error || hofr.error;
         if (err) showToast('데이터 불러오기 실패: ' + err.message, 'error');
         
-        let fetchedProducts = (pr.data||[]).map(mapProduct);
+        let fetchedProducts = (pr.data || []).map(mapProduct);
         if (!fetchedProducts.some(p => p.title.includes('명예의 전당'))) {
           fetchedProducts = [...DEFAULT_PRODUCTS, ...fetchedProducts];
         }
         
         setItems(fetchedProducts); 
-        setUsers((ur.data||[]).map(mapProfile));
-        setTransactions((tr.data||[]).map(mapTransaction)); 
-        setBattles((br.data||[]).map(mapBattle));
+        setUsers((ur.data || []).map(mapProfile));
+        setTransactions((tr.data || []).map(mapTransaction)); 
+        setBattles((br.data || []).map(mapBattle));
         setBets(ber.data || []);
         setBillboards(bir.data || []);
+
+        if (hofr.data && hofr.data.length > 0) {
+          const order = ['tier1', 'tier0', 'tier2'];
+          const sorted = [...hofr.data].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+          setHofEntries(sorted);
+        }
+
         setLoadingData(false);
       };
 
@@ -296,6 +304,14 @@
       const [showAuthModal, setShowAuthModal] = useState(false);
       const [showProfileModal, setShowProfileModal] = useState(false);
       const [showHallOfFameModal, setShowHallOfFameModal] = useState(false);
+
+      const [hofEntries, setHofEntries] = useState([
+      { id: 'tier1', badge_label: '🥈 1티어 전설', display_name: '12월 4주차 선정 예정', subtitle: '준비 중', avatar_url: '', key_player_url: '', key_player_name: '', border_color: '#475569', bg_color: '#0f172a', text_color: '#cbd5e1' },
+      { id: 'tier0', badge_label: '👑 0티어 최강자', display_name: '영광의 주인공', subtitle: '12월 4주차 아이템 사용 후 등극', avatar_url: '', key_player_url: '', key_player_name: '', border_color: '#f59e0b', bg_color: '#1c1917', text_color: '#fcd34d' },
+      { id: 'tier2', badge_label: '🥉 2티어 전설', display_name: '12월 4주차 선정 예정', subtitle: '준비 중', avatar_url: '', key_player_url: '', key_player_name: '', border_color: '#78350f', bg_color: '#0f172a', text_color: '#cbd5e1' }
+      ]);
+      const [isEditingHof, setIsEditingHof] = useState(false);
+      const [editingHofTier, setEditingHofTier] = useState('tier0');
       
       const [selectedBattleForEdit, setSelectedBattleForEdit] = useState(null);
       const [battleResultForm, setBattleResultForm] = useState({ winner: '', loser: '' });
@@ -429,6 +445,47 @@
         setProfileForm(prev => ({ ...prev, newPassword: '' }));
         showToast(profileForm.newPassword?.trim() ? '프로필 및 비밀번호가 업데이트되었습니다!' : '프로필이 업데이트되었습니다!', 'success');
       };
+
+      const handleHofImageUpload = (e, tierId, field) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    showToast('이미지 용량은 2MB 이하만 가능합니다.', 'error');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    setHofEntries(prev => prev.map(item =>
+      item.id === tierId ? { ...item, [field]: ev.target.result } : item
+    ));
+  };
+  reader.readAsDataURL(file);
+};
+
+const handleSaveHofEntry = async (entry) => {
+  const { error } = await supabase
+    .from('hall_of_fame')
+    .update({
+      badge_label: entry.badge_label,
+      display_name: entry.display_name,
+      subtitle: entry.subtitle,
+      avatar_url: entry.avatar_url,
+      key_player_url: entry.key_player_url,
+      key_player_name: entry.key_player_name,
+      border_color: entry.border_color,
+      bg_color: entry.bg_color,
+      text_color: entry.text_color,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', entry.id);
+
+  if (error) {
+    showToast('저장 실패: ' + error.message, 'error');
+    return;
+  }
+  showToast(`[${entry.badge_label}] 저장 완료!`, 'success');
+  await refreshData();
+};
 
       const handleAdminGrantTitle = async (e) => {
         e.preventDefault();
@@ -1568,74 +1625,267 @@
           </main>
 
           {/* 2026 명예의 전당 프리미엄 모달 */}
-          {showHallOfFameModal && (
-            <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50">
-              <div className="hall-of-fame-bg border-2 border-amber-500/50 p-8 rounded-3xl max-w-2xl w-full space-y-8 shadow-2xl shadow-amber-500/10 text-center relative overflow-hidden">
-                <div className="absolute -top-24 -left-24 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-yellow-500/10 rounded-full blur-3xl pointer-events-none" />
+{showHallOfFameModal && (
+  <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
+    <div className="hall-of-fame-bg border-2 border-amber-500/50 p-6 md:p-8 rounded-3xl max-w-4xl w-full space-y-6 shadow-2xl shadow-amber-500/10 text-center relative overflow-hidden my-auto">
+      <div className="absolute -top-24 -left-24 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-yellow-500/10 rounded-full blur-3xl pointer-events-none" />
 
-                <div className="space-y-2 relative z-10">
-                  <span className="text-xs font-mono tracking-widest text-amber-400 uppercase">FC CLUB MILEAGE STORE</span>
-                  <h2 className="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 gold-glow">
-                    🏆 2026 명예의 전당 (HALL OF FAME)
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    2026년 한 해 동안 남자는 싸커지와 함께 달려온 최상위 전설들을 기념합니다.
-                  </p>
-                </div>
+      {currentUser?.role === 'admin' && (
+        <button
+          onClick={() => setIsEditingHof(prev => !prev)}
+          className={`absolute top-5 right-5 z-20 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+            isEditingHof
+              ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+              : 'bg-slate-900/90 text-amber-300 border-amber-500/40 hover:bg-slate-800'
+          }`}
+        >
+          {isEditingHof ? '✓ 미리보기 돌아가기' : '⚙️ 명예의 전당 편집'}
+        </button>
+      )}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10">
-                  <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3 flex flex-col items-center justify-between">
-                    <span className="px-3 py-1 rounded-full bg-slate-800 text-slate-300 font-bold text-xs border border-slate-700">
-                      🥈 1티어 전설
-                    </span>
-                    <div className="w-16 h-16 rounded-full bg-slate-950 border border-slate-800 flex items-center justify-center text-2xl text-slate-600">
-                      ?
-                    </div>
-                    <div className="space-y-1">
-                      <div className="font-bold text-slate-400 text-sm">12월 4주차 선정 예정</div>
-                      <span className="text-[10px] text-slate-600 block">준비 중</span>
-                    </div>
-                  </div>
+      <div className="space-y-2 relative z-10">
+        <span className="text-xs font-mono tracking-widest text-amber-400 uppercase">FC CLUB MILEAGE STORE</span>
+        <h2 className="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 gold-glow">
+          🏆 2026 명예의 전당 (HALL OF FAME)
+        </h2>
+        <p className="text-xs text-slate-400">
+          2026년 한 해 동안 남자는 싸커지와 함께 달려온 최상위 전설들을 기념합니다.
+        </p>
+      </div>
 
-                  <div className="bg-gradient-to-b from-amber-950/40 via-slate-900/90 to-slate-900 border-2 border-amber-500/60 rounded-2xl p-6 space-y-3 flex flex-col items-center justify-between shadow-xl shadow-amber-500/10 scale-105">
-                    <span className="px-3.5 py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs shadow-md">
-                      👑 0티어 최강자
-                    </span>
-                    <div className="w-20 h-20 rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-3xl text-amber-300 animate-pulse">
-                      🏆
-                    </div>
-                    <div className="space-y-1">
-                      <div className="font-black text-amber-300 text-base">영광의 주인공</div>
-                      <span className="text-[10px] text-amber-500/80 block">12월 4주차 아이템 사용 후 등극</span>
-                    </div>
-                  </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10 items-stretch">
+        {hofEntries.map((entry) => {
+          const isCenter = entry.id === 'tier0';
+          return (
+            <div
+              key={entry.id}
+              style={{
+                backgroundColor: entry.bg_color || '#0f172a',
+                borderColor: entry.border_color || '#475569'
+              }}
+              className={`rounded-2xl border-2 p-5 flex flex-col justify-between relative overflow-hidden transition-all min-h-[270px] ${
+                isCenter ? 'md:scale-105 shadow-xl shadow-amber-500/15' : ''
+              }`}
+            >
+              <div className="flex justify-center">
+                <span
+                  style={{
+                    backgroundColor: isCenter ? entry.border_color : 'rgba(30,41,59,0.9)',
+                    color: isCenter ? '#090d16' : entry.text_color
+                  }}
+                  className="px-3 py-1 rounded-full font-black text-xs border border-white/10"
+                >
+                  {entry.badge_label}
+                </span>
+              </div>
 
-                  <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3 flex flex-col items-center justify-between">
-                    <span className="px-3 py-1 rounded-full bg-slate-800 text-amber-700/80 font-bold text-xs border border-amber-900/50">
-                      🥉 2티어 전설
-                    </span>
-                    <div className="w-16 h-16 rounded-full bg-slate-950 border border-slate-800 flex items-center justify-center text-2xl text-slate-600">
-                      ?
-                    </div>
-                    <div className="space-y-1">
-                      <div className="font-bold text-slate-400 text-sm">12월 4주차 선정 예정</div>
-                      <span className="text-[10px] text-slate-600 block">준비 중</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2 relative z-10">
-                  <button 
-                    onClick={() => setShowHallOfFameModal(false)}
-                    className="px-6 py-3 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black rounded-xl text-xs hover:brightness-110 shadow-lg shadow-amber-500/20"
+              <div className="flex flex-col items-center my-3 space-y-1.5">
+                {entry.avatar_url ? (
+                  <img
+                    src={entry.avatar_url}
+                    alt={entry.display_name}
+                    style={{ borderColor: entry.border_color }}
+                    className={`rounded-full object-cover border-2 shadow-lg ${isCenter ? 'w-20 h-20' : 'w-16 h-16'}`}
+                  />
+                ) : (
+                  <div
+                    style={{ borderColor: entry.border_color, color: entry.text_color }}
+                    className={`rounded-full bg-slate-950/80 border-2 flex items-center justify-center ${
+                      isCenter ? 'w-20 h-20 text-3xl' : 'w-16 h-16 text-2xl'
+                    }`}
                   >
-                    확인 및 닫기
-                  </button>
+                    {isCenter ? '🏆' : '?'}
+                  </div>
+                )}
+
+                <div
+                  style={{ color: entry.text_color }}
+                  className={`font-black ${isCenter ? 'text-base' : 'text-sm'}`}
+                >
+                  {entry.display_name}
                 </div>
               </div>
+
+              <div className="space-y-2.5 pt-2 border-t border-white/10 text-left">
+                {/* 1. 주요 선수 사진 라벨 (업적보다 먼저 표기) */}
+                <div className="flex items-center justify-start gap-2">
+                  {entry.key_player_url ? (
+                    <img
+                      src={entry.key_player_url}
+                      alt={entry.key_player_name || '주요 선수'}
+                      className="w-11 h-11 rounded-xl object-cover border border-white/25 shadow-md bg-slate-950 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-xl border border-dashed border-slate-600 bg-slate-950/70 flex items-center justify-center text-[10px] text-slate-500 shrink-0">
+                      선수
+                    </div>
+                  )}
+                  <div className="leading-tight">
+                    <span className="text-[9px] text-amber-300/90 font-bold block uppercase tracking-wide">주요 선수</span>
+                    <span className="text-[11px] font-bold text-slate-200">
+                      {entry.key_player_name || '미등록'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2. 업적 / 설명 문구 */}
+                <p className="text-[11px] text-slate-400 leading-snug text-center">
+                  {entry.subtitle}
+                </p>
+              </div>
             </div>
-          )}
+          );
+        })}
+      </div>
+
+      {currentUser?.role === 'admin' && isEditingHof && (
+        <div className="bg-slate-900/95 border border-slate-700 rounded-2xl p-5 text-left space-y-4 relative z-10 text-xs">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h4 className="font-black text-amber-400">⚙️ 티어별 상세 수정</h4>
+            <div className="flex gap-2">
+              {hofEntries.map(e => (
+                <button
+                  key={e.id}
+                  onClick={() => setEditingHofTier(e.id)}
+                  className={`px-3 py-1 rounded-lg font-bold ${
+                    editingHofTier === e.id
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {e.id === 'tier0' ? '0티어' : e.id === 'tier1' ? '1티어' : '2티어'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(() => {
+            const target = hofEntries.find(e => e.id === editingHofTier);
+            if (!target) return null;
+            const updateField = (field, value) => {
+              setHofEntries(prev => prev.map(item =>
+                item.id === target.id ? { ...item, [field]: value } : item
+              ));
+            };
+
+            return (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">배지 문구</label>
+                    <input
+                      type="text"
+                      value={target.badge_label}
+                      onChange={e => updateField('badge_label', e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 p-2 rounded-xl text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">클럽원 이름</label>
+                    <input
+                      type="text"
+                      value={target.display_name}
+                      onChange={e => updateField('display_name', e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 p-2 rounded-xl text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">주요 선수 이름</label>
+                    <input
+                      type="text"
+                      placeholder="예: 즐라탄, 호날두"
+                      value={target.key_player_name || ''}
+                      onChange={e => updateField('key_player_name', e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 p-2 rounded-xl text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1">하단 업적 / 설명 문구</label>
+                  <input
+                    type="text"
+                    value={target.subtitle}
+                    onChange={e => updateField('subtitle', e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 p-2 rounded-xl text-slate-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">클럽원 프로필 사진 첨부</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={e => handleHofImageUpload(e, target.id, 'avatar_url')}
+                      className="w-full bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-slate-300 text-[11px] file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-amber-500 file:text-slate-950 file:font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">왼쪽 아래 주요 선수 사진 첨부</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={e => handleHofImageUpload(e, target.id, 'key_player_url')}
+                      className="w-full bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-slate-300 text-[11px] file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-cyan-500 file:text-slate-950 file:font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-400 mb-1">테두리/배지 색</label>
+                    <input
+                      type="color"
+                      value={target.border_color || '#f59e0b'}
+                      onChange={e => updateField('border_color', e.target.value)}
+                      className="w-full h-9 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">카드 배경색</label>
+                    <input
+                      type="color"
+                      value={target.bg_color || '#0f172a'}
+                      onChange={e => updateField('bg_color', e.target.value)}
+                      className="w-full h-9 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">이름 글자색</label>
+                    <input
+                      type="color"
+                      value={target.text_color || '#fde68a'}
+                      onChange={e => updateField('text_color', e.target.value)}
+                      className="w-full h-9 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => handleSaveHofEntry(target)}
+                  className="w-full py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl hover:brightness-110"
+                >
+                  💾 {target.id === 'tier0' ? '0티어' : target.id === 'tier1' ? '1티어' : '2티어'} 변경사항 저장
+                </button>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      <div className="pt-1 relative z-10">
+        <button
+          onClick={() => { setIsEditingHof(false); setShowHallOfFameModal(false); }}
+          className="px-6 py-3 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black rounded-xl text-xs hover:brightness-110 shadow-lg shadow-amber-500/20"
+        >
+          확인 및 닫기
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
           {/* USE ITEM MODAL */}
           {selectedItemForUse && (
