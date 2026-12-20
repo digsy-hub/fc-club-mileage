@@ -1765,6 +1765,12 @@ const handleSaveHofEntry = async (entry) => {
                             {entry.subtitle}
                           </p>
                         </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {currentUser?.role === 'admin' && isEditingHof && (
 
                 {currentUser?.role === 'admin' && isEditingHof && (
                   <div className="bg-slate-900/95 border border-slate-700 rounded-2xl p-5 text-left space-y-4 relative z-10 text-xs">
